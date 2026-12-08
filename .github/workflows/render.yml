@@ -1,0 +1,33 @@
+name: Render MH370 video
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find project (zip or unzipped)
+        run: |
+          if [ -f package.json ]; then DIR="$PWD"; else
+            mkdir -p work && unzip -q "$(ls *.zip | head -1)" -d work
+            DIR="$PWD/work/$(ls work | head -1)"
+          fi
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install ffmpeg + Chromium
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          cd "$DIR" && npm install && npx playwright install --with-deps chromium
+      - name: Render video (about 15-30 min)
+        run: cd "$DIR" && node tools/render.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MH370-video
+          path: ${{ env.DIR }}/out/MH370_map_video.mp4
+      - name: Publish as Release (easy phone download)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "video-${{ github.run_number }}" "$DIR/out/MH370_map_video.mp4" --title "MH370 video ${{ github.run_number }}" --notes "Rendered 1080x1920 9:16"
